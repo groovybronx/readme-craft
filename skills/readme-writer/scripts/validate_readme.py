@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import importlib
 import json
 import re
 import shlex
@@ -21,10 +22,11 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import unquote
 
+tomllib: Any
 try:
-    import tomllib
+    tomllib = importlib.import_module("tomllib")
 except ModuleNotFoundError:  # Python < 3.11
-    tomllib = None  # type: ignore[assignment]
+    tomllib = None
 
 Severity = Literal["error", "warning", "info"]
 
@@ -586,11 +588,13 @@ def _load_toml(path: Path, cache: dict[Path, dict[str, Any] | None], ctx: RepoCo
         cache[resolved] = None
         return None
     try:
-        data = tomllib.loads(resolved.read_text(encoding="utf-8"))
+        raw_data: object = tomllib.loads(resolved.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise ValidationError(f"Cannot read {resolved}: {exc}") from exc
-    cache[resolved] = data
-    return data
+    if not isinstance(raw_data, dict):
+        raise ValidationError(f"{resolved} must contain a TOML table")
+    cache[resolved] = raw_data
+    return raw_data
 
 
 def _load_pyproject_toml(root: Path, ctx: RepoContext) -> dict[str, Any] | None:
